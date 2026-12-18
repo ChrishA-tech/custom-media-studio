@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom Media Studio - prompt to procedural artwork and video</title>
+<meta name="description" content="Turn a prompt, style and seed into deterministic procedural canvas artwork. Download a PNG or record an animated WebM video. An optional external image API adapter is off by default.">
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<a class="skip-link" href="#controls">Skip to controls</a>
+<header class="site-header">
+  <div>
+    <p class="eyebrow">Custom Media Studio</p>
+    <h1>Prompt to artwork and animated video</h1>
+    <p class="lede">Your words, style and seed drive a deterministic procedural canvas renderer.
+    The same inputs always recreate the same piece. This built-in renderer is procedural
+    drawing code, not a machine learning model, and it is labelled that way everywhere.</p>
+  </div>
+  <p class="badge" id="renderer-badge">Built-in renderer: procedural canvas</p>
+</header>
+
+<main class="layout">
+  <section class="panel controls" id="controls" aria-labelledby="controls-heading">
+    <h2 id="controls-heading">Create</h2>
+    <form id="studio-form" novalidate>
+      <label for="prompt">Prompt</label>
+      <textarea id="prompt" name="prompt" rows="3" maxlength="500"
+        placeholder="calm aurora waves over a quiet ocean">calm aurora waves over a quiet ocean</textarea>
+      <p class="hint">Mood and shape words steer the piece: calm or bold, waves, stars, petals, rings, blocks. A hint such as ocean or sunset can suggest a style.</p>
+      <p class="hint" id="style-hint" hidden></p>
+
+      <div class="grid-2">
+        <div>
+          <label for="style">Style</label>
+          <select id="style" name="style">
+            <option value="aurora">Aurora drift</option>
+            <option value="cosmic">Cosmic field</option>
+            <option value="botanical">Botanical bloom</option>
+            <option value="bauhaus">Bauhaus blocks</option>
+            <option value="ocean">Ocean swell</option>
+            <option value="sunset">Sunset gradient</option>
+          </select>
+        </div>
+        <div>
+          <label for="size">Canvas size</label>
+          <select id="size" name="size">
+            <option value="1024x1024">Square 1024 x 1024</option>
+            <option value="1280x720">Landscape 1280 x 720</option>
+            <option value="720x1280">Portrait 720 x 1280</option>
+            <option value="1080x1080">Social square 1080 x 1080</option>
+            <option value="1600x900">Wide 1600 x 900</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label for="seed">Seed (optional)</label>
+          <div class="seed-row">
+            <input id="seed" name="seed" inputmode="numeric" autocomplete="off"
+              placeholder="Blank = from prompt" aria-describedby="seed-hint">
+            <button type="button" id="random-seed" class="button ghost">Random</button>
+          </div>
+          <p class="hint" id="seed-hint">Whole number 0 to 999999999.</p>
+        </div>
+        <div>
+          <label for="duration">Video length</label>
+          <select id="duration" name="duration">
+            <option value="3">3 seconds</option>
+            <option value="5" selected>5 seconds</option>
+            <option value="8">8 seconds</option>
+          </select>
+        </div>
+      </div>
+
+      <label for="complexity">Complexity <span class="value" id="complexity-value">90 elements</span></label>
+      <input type="range" id="complexity" name="complexity" min="20" max="240" step="10" value="90">
+
+      <label for="speed">Motion speed <span class="value" id="speed-value">1.0x</span></label>
+      <input type="range" id="speed" name="speed" min="0" max="2" step="0.1" value="1">
+
+      <div class="toggles">
+        <label class="check"><input type="checkbox" id="animate" checked> Animate preview</label>
+        <label class="check"><input type="checkbox" id="caption"> Show prompt caption on artwork</label>
+      </div>
+
+      <button type="submit" class="button primary" id="generate">Generate artwork</button>
+
+      <div class="export-row">
+        <button type="button" class="button" id="download-png">Download PNG</button>
+        <button type="button" class="button" id="record-video">Record video</button>
+        <button type="button" class="button ghost" id="save-gallery">Save to gallery</button>
+      </div>
+      <p class="hint" id="record-support"></p>
+    </form>
+
+    <details class="adapter">
+      <summary>Optional external image API adapter (off by default)</summary>
+      <p class="hint">This sends your prompt to an endpoint you operate or subscribe to, with your
+      own key. It is never simulated and nothing is sent while it is off. The key stays in this
+      tab memory only and is not saved to local storage. Prefer a server-side proxy for real keys,
+      because any key typed into a browser page can be read by that page.</p>
+      <label class="check"><input type="checkbox" id="adapter-enabled"> Enable external adapter</label>
+      <label for="adapter-endpoint">Endpoint URL (https)</label>
+      <input id="adapter-endpoint" type="url" placeholder="https://your-provider.example/v1/images" autocomplete="off">
+      <label for="adapter-model">Model name</label>
+      <input id="adapter-model" type="text" placeholder="model name from your provider docs" autocomplete="off">
+      <label for="adapter-key">Your API key</label>
+      <input id="adapter-key" type="password" placeholder="Not stored" autocomplete="off">
+      <button type="button" class="button" id="adapter-run">Request external image</button>
+      <p class="hint">Expected response JSON: an <code>imageUrl</code> string, or <code>b64_json</code>
+      base64 PNG data. Any other shape is reported as an error, not dressed up as a result.</p>
+    </details>
+  </section>
+
+  <section class="panel stage" aria-labelledby="stage-heading">
+    <div class="stage-head">
+      <h2 id="stage-heading">Artwork</h2>
+      <p class="meta" id="artwork-meta">Nothing generated yet.</p>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="canvas" width="1024" height="1024" role="img"
+        aria-label="Procedural artwork generated from your prompt, style and seed"></canvas>
+    </div>
+    <div id="external-result" class="external-result" hidden>
+      <h3>External adapter result</h3>
+      <img id="external-image" alt="Image returned by the external endpoint you configured">
+      <p class="hint">This image came from your configured endpoint, not from the built-in procedural renderer.</p>
+    </div>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="error" id="error" role="alert" hidden></p>
+  </section>
+</main>
+
+<section class="panel gallery" aria-labelledby="gallery-heading">
+  <div class="stage-head">
+    <h2 id="gallery-heading">Gallery history</h2>
+    <button type="button" class="button ghost" id="clear-gallery">Clear gallery</button>
+  </div>
+  <p class="hint">Saved in this browser only (local storage), newest first, up to 12 pieces.
+  Restoring a piece puts its prompt, style, seed and size back into the controls.</p>
+  <ul class="gallery-grid" id="gallery-grid"></ul>
+  <p class="hint" id="gallery-empty">No saved pieces yet. Generate something, then choose Save to gallery.</p>
+</section>
+
+<footer>
+  <p>Built-in artwork is procedural canvas drawing from your prompt, style and seed.
+  Video export uses the browser MediaRecorder API where supported and falls back with a clear message where it is not.</p>
+</footer>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
